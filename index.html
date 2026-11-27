@@ -228,7 +228,7 @@
         <div class="round-label">Round</div>
         <div class="round-num" id="roundNum">1</div>
         <div class="leader-line" id="leaderLine"></div>
-        <button class="btn primary" id="addRoundBtn">+ Add scores</button>
+        <button class="btn primary" id="addRoundBtn">Enter round</button>
       </div>
     </div>
   </div>
@@ -245,7 +245,7 @@
       <tfoot id="hFoot"></tfoot>
     </table>
   </div>
-  <div class="hint">Tap a round to edit it · Tap a player to rename or remove</div>
+  <div class="hint">Tap a round to edit it · Tap a player to rename, remove, or add someone</div>
 
   <div class="overlay" id="overlay">
     <div class="dialog" id="dialog"></div>
@@ -308,7 +308,8 @@
     const n = state.players.length;
     const t = totals();
     const lead = leaders();
-    const showAdd = n < MAX_PLAYERS;
+    // the "+ Add player" seat only shows before the game starts
+    const showAdd = n < MAX_PLAYERS && state.rounds.length === 0;
     const spots = seatPositions(Math.max(n + (showAdd ? 1 : 0), 2));
 
     state.players.forEach((name, i) => {
@@ -465,22 +466,27 @@
     if (isNew) setTimeout(() => dialog.querySelector(".row input")?.focus(), 50);
   }
 
+  function addPlayerDialog() {
+    askName("Add player", `Player ${state.players.length + 1}`, name => {
+      state.players.push(name);
+      state.rounds.forEach(r => r.push(""));   // joins with blank scores for past rounds
+      save(); render();
+    });
+  }
+
   // ---------- events ----------
   arena.addEventListener("click", e => {
     const seat = e.target.closest(".seat");
     if (!seat) return;
-    if (seat.dataset.add) {
-      askName("Add player", `Player ${state.players.length + 1}`, name => {
-        state.players.push(name);
-        state.rounds.forEach(r => r.push(""));
-        save(); render();
-      });
-      return;
-    }
+    if (seat.dataset.add) { addPlayerDialog(); return; }
     const p = +seat.dataset.player;
+    const extra = [];
+    if (state.rounds.length > 0 && state.players.length < MAX_PLAYERS) {
+      extra.push({ label: "+ Add another player", action: addPlayerDialog });
+    }
     askName("Edit player", state.players[p], name => {
       state.players[p] = name; save(); render();
-    }, [{
+    }, [...extra, {
       label: "Remove player", cls: "danger", action: () =>
         choose(`Remove ${state.players[p]}?`, "Their scores will be deleted too.", [
           { label: "Remove player", cls: "danger", action: () => {
