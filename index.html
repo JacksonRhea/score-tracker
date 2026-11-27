@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Score Tracker</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Scores">
+<meta name="theme-color" content="#111827">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="manifest" href="manifest.json">
+<style>
+  :root {
+    --bg: #111827;
+    --panel: #1f2937;
+    --line: #374151;
+    --text: #f9fafb;
+    --muted: #9ca3af;
+    --accent: #f59e0b;
+    --danger: #ef4444;
+    --felt: #0f6b3e;
+    --felt-dark: #08452a;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: radial-gradient(ellipse at top, #1f2937 0%, var(--bg) 60%);
+    color: var(--text);
+    padding: calc(env(safe-area-inset-top) + 12px) 12px calc(env(safe-area-inset-bottom) + 24px);
+    min-height: 100vh;
+    user-select: none; -webkit-user-select: none;
+  }
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 6px;
+  }
+  h1 { font-size: 24px; margin: 0; }
+  .btn {
+    font: inherit; font-weight: 600; font-size: 15px;
+    border: none; border-radius: 10px;
+    padding: 10px 14px;
+    background: var(--panel); color: var(--text);
+    cursor: pointer;
+  }
+  .btn:active { transform: scale(.97); }
+  .btn.primary { background: var(--accent); color: #111; }
+  .btn.danger { background: transparent; color: var(--danger); border: 1px solid var(--danger); }
+  .btn:disabled { opacity: .4; }
+
+  /* ---------- poker table ---------- */
+  .arena {
+    position: relative;
+    width: min(100%, 420px);
+    aspect-ratio: 3 / 4;
+    margin: 0 auto;
+  }
+  .table {
+    position: absolute;
+    inset: 13% 15%;
+    border-radius: 50% / 50%;
+    background:
+      radial-gradient(ellipse at 50% 40%, #138a50 0%, var(--felt) 45%, var(--felt-dark) 100%);
+    border: 14px solid #5b3a1e;
+    box-shadow:
+      inset 0 0 0 3px rgba(255,255,255,.12),
+      inset 0 0 40px rgba(0,0,0,.45),
+      0 0 0 3px #3b2412,
+      0 18px 40px rgba(0,0,0,.6);
+    background-clip: padding-box;
+  }
+  .table::before {             /* rail highlight */
+    content: ""; position: absolute; inset: -14px;
+    border-radius: 50%;
+    background: linear-gradient(160deg, rgba(255,255,255,.18), transparent 40%, rgba(0,0,0,.25));
+    -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 14px), #000 calc(100% - 13px));
+            mask: radial-gradient(farthest-side, transparent calc(100% - 14px), #000 calc(100% - 13px));
+    pointer-events: none;
+  }
+  .table::after {              /* betting line */
+    content: ""; position: absolute; inset: 9%;
+    border-radius: 50%;
+    border: 2px solid rgba(255,255,255,.14);
+    pointer-events: none;
+  }
+  .center {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; gap: 4px;
+    z-index: 1;
+  }
+  .center .round-label {
+    font-size: 13px; letter-spacing: .12em; text-transform: uppercase;
+    color: rgba(255,255,255,.7);
+  }
+  .center .round-num { font-size: 40px; font-weight: 800; line-height: 1; }
+  .center .leader-line { font-size: 14px; color: #fde68a; min-height: 18px; padding: 0 16px; }
+  .center .btn { margin-top: 10px; padding: 12px 18px; font-size: 16px; box-shadow: 0 4px 12px rgba(0,0,0,.35); }
+
+  .seat {
+    position: absolute;
+    width: 76px;
+    transform: translate(-50%, -50%);
+    text-align: center;
+    background: var(--panel);
+    border: 2px solid var(--line);
+    border-radius: 14px;
+    padding: 6px 4px 7px;
+    box-shadow: 0 6px 14px rgba(0,0,0,.45);
+    cursor: pointer;
+    z-index: 2;
+  }
+  .seat:active { transform: translate(-50%, -50%) scale(.96); }
+  .seat .avatar {
+    width: 26px; height: 26px; border-radius: 50%;
+    margin: 0 auto 3px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 13px; font-weight: 800; color: #111;
+  }
+  .seat .name {
+    font-size: 12px; font-weight: 600;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .seat .total { font-size: 20px; font-weight: 800; line-height: 1.15; }
+  .seat.leader { border-color: var(--accent); }
+  .seat.leader .total { color: var(--accent); }
+  .seat .crown {
+    position: absolute; top: -14px; left: 50%; transform: translateX(-50%);
+    font-size: 18px;
+  }
+  .seat.empty {
+    background: rgba(31,41,55,.6);
+    border-style: dashed;
+    color: var(--muted);
+    padding: 14px 4px;
+    font-weight: 600; font-size: 13px;
+  }
+
+  /* ---------- history ---------- */
+  .controls {
+    display: flex; justify-content: center; align-items: center; gap: 8px;
+    margin: 36px 0 14px; color: var(--muted); font-size: 14px;
+  }
+  h2.section { font-size: 15px; color: var(--muted); margin: 10px 2px 8px; font-weight: 600; }
+  .history {
+    overflow-x: auto;
+    border-radius: 14px;
+    background: var(--panel);
+  }
+  .history table { border-collapse: collapse; width: 100%; font-size: 15px; }
+  .history th, .history td {
+    padding: 10px 8px; text-align: center; white-space: nowrap;
+    border-bottom: 1px solid var(--line);
+  }
+  .history th { font-size: 12px; color: var(--muted); font-weight: 600; max-width: 70px; overflow: hidden; text-overflow: ellipsis; }
+  .history th:first-child, .history td:first-child {
+    position: sticky; left: 0; background: var(--panel);
+    color: var(--muted); font-size: 13px; font-weight: 600;
+  }
+  .history tbody tr { cursor: pointer; }
+  .history tbody tr:active td { background: #273244; }
+  .history tfoot td { font-weight: 800; border-bottom: none; }
+  .history .neg { color: #fca5a5; }
+  .history .empty-row td { color: var(--muted); padding: 18px; }
+  .hint { text-align: center; color: var(--muted); font-size: 12px; margin-top: 8px; }
+
+  /* ---------- dialogs ---------- */
+  .overlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,.65);
+    display: none; align-items: center; justify-content: center;
+    padding: calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 16px);
+    z-index: 10;
+  }
+  .overlay.open { display: flex; }
+  .dialog {
+    background: var(--panel); border-radius: 18px; padding: 18px;
+    width: 100%; max-width: 380px; max-height: 100%;
+    display: flex; flex-direction: column;
+  }
+  .dialog h2 { margin: 0 0 6px; font-size: 19px; text-align: center; }
+  .dialog p { margin: 0 0 14px; color: var(--muted); font-size: 15px; text-align: center; }
+  .dialog .body { overflow-y: auto; margin: 0 -4px 14px; padding: 0 4px; }
+  .dialog .stack { display: grid; gap: 8px; }
+  .dialog .stack .btn { padding: 13px; }
+  .row {
+    display: flex; align-items: center; gap: 8px;
+    padding: 6px 0;
+  }
+  .row .dot { width: 12px; height: 12px; border-radius: 50%; flex: none; }
+  .row .label { flex: 1; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row .sign {
+    flex: none; width: 44px; height: 44px; border-radius: 10px;
+    border: none; background: var(--bg); color: var(--muted);
+    font: inherit; font-size: 18px; font-weight: 700; cursor: pointer;
+  }
+  .row .sign.on { color: #fca5a5; background: #3b1d1d; }
+  .row input {
+    width: 92px; height: 44px; flex: none;
+    font: inherit; font-size: 20px; text-align: center;
+    background: var(--bg); color: var(--text);
+    border: 1px solid var(--line); border-radius: 10px;
+    user-select: text; -webkit-user-select: text;
+  }
+  .row input:focus { outline: none; border-color: var(--accent); }
+  .text-input {
+    width: 100%; height: 48px;
+    font: inherit; font-size: 18px;
+    background: var(--bg); color: var(--text);
+    border: 1px solid var(--line); border-radius: 10px;
+    padding: 0 12px; margin-bottom: 14px;
+    user-select: text; -webkit-user-select: text;
+  }
+  .text-input:focus { outline: none; border-color: var(--accent); }
+</style>
+</head>
+<body>
+  <header>
+    <h1>Scores</h1>
+    <button class="btn danger" id="resetBtn">Reset</button>
+  </header>
+
+  <div class="arena" id="arena">
+    <div class="table">
+      <div class="center">
+        <div class="round-label">Round</div>
+        <div class="round-num" id="roundNum">1</div>
+        <div class="leader-line" id="leaderLine"></div>
+        <button class="btn primary" id="addRoundBtn">+ Add scores</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <label><input type="checkbox" id="lowWins"> Lowest score wins</label>
+  </div>
+
+  <h2 class="section">Rounds</h2>
+  <div class="history">
+    <table>
+      <thead id="hHead"></thead>
+      <tbody id="hBody"></tbody>
+      <tfoot id="hFoot"></tfoot>
+    </table>
+  </div>
+  <div class="hint">Tap a round to edit it · Tap a player to rename or remove</div>
+
+  <div class="overlay" id="overlay">
+    <div class="dialog" id="dialog"></div>
+  </div>
+
+<script>
+  const MAX_PLAYERS = 8;
+  const STORE_KEY = "scoreTracker.v1";
+  const COLORS = ["#f59e0b","#60a5fa","#f472b6","#34d399","#a78bfa","#f87171","#22d3ee","#facc15"];
+
+  let state = load() || freshState();
+
+  function freshState() {
+    return { players: [], rounds: [], lowWins: false };
+  }
+  function load() {
+    try {
+      const s = JSON.parse(localStorage.getItem(STORE_KEY) || "null");
+      if (!s || !Array.isArray(s.players) || !Array.isArray(s.rounds)) return null;
+      s.players = s.players.slice(0, MAX_PLAYERS);
+      return s;
+    } catch { return null; }
+  }
+  function save() {
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch {}
+  }
+
+  const esc = s => String(s).replace(/[&<>"']/g, c =>
+    ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+  const color = i => COLORS[i % COLORS.length];
+  const initial = name => (name.trim()[0] || "?").toUpperCase();
+
+  function totals() {
+    return state.players.map((_, p) =>
+      state.rounds.reduce((sum, r) => sum + (Number(r[p]) || 0), 0));
+  }
+  function leaders() {
+    const t = totals();
+    if (!state.rounds.length || t.length < 2) return [];
+    const best = state.lowWins ? Math.min(...t) : Math.max(...t);
+    const idx = t.map((v, i) => v === best ? i : -1).filter(i => i >= 0);
+    return idx.length === t.length ? [] : idx;     // everyone tied = no leader
+  }
+
+  // ---------- render ----------
+  const arena = document.getElementById("arena");
+
+  function seatPositions(count) {
+    // spots around an ellipse slightly bigger than the table, starting at the bottom
+    const pos = [];
+    for (let i = 0; i < count; i++) {
+      const a = Math.PI / 2 + (i * 2 * Math.PI) / count;
+      pos.push({ x: 50 + 41 * Math.cos(a), y: 50 + 43 * Math.sin(a) });
+    }
+    return pos;
+  }
+
+  function render() {
+    arena.querySelectorAll(".seat").forEach(el => el.remove());
+    const n = state.players.length;
+    const t = totals();
+    const lead = leaders();
+    const showAdd = n < MAX_PLAYERS;
+    const spots = seatPositions(Math.max(n + (showAdd ? 1 : 0), 2));
+
+    state.players.forEach((name, i) => {
+      const el = document.createElement("div");
+      el.className = "seat" + (lead.includes(i) ? " leader" : "");
+      el.style.left = spots[i].x + "%";
+      el.style.top = spots[i].y + "%";
+      el.dataset.player = i;
+      el.innerHTML = `
+        ${lead.includes(i) ? '<div class="crown">👑</div>' : ""}
+        <div class="avatar" style="background:${color(i)}">${esc(initial(name))}</div>
+        <div class="name">${esc(name)}</div>
+        <div class="total">${t[i]}</div>`;
+      arena.appendChild(el);
+    });
+
+    if (showAdd) {
+      const el = document.createElement("div");
+      el.className = "seat empty";
+      el.style.left = spots[n].x + "%";
+      el.style.top = spots[n].y + "%";
+      el.dataset.add = "1";
+      el.textContent = "+ Add player";
+      arena.appendChild(el);
+    }
+
+    document.getElementById("roundNum").textContent = state.rounds.length + 1;
+    const ll = document.getElementById("leaderLine");
+    if (n === 0) ll.textContent = "Add players to start";
+    else if (lead.length === 1) ll.textContent = `${state.players[lead[0]]} leads`;
+    else if (lead.length > 1) ll.textContent = `Tied: ${lead.map(i => state.players[i]).join(", ")}`;
+    else ll.textContent = "";
+    document.getElementById("addRoundBtn").disabled = n === 0;
+    document.getElementById("lowWins").checked = !!state.lowWins;
+
+    renderHistory(t);
+  }
+
+  function renderHistory(t) {
+    const n = state.players.length;
+    document.getElementById("hHead").innerHTML =
+      `<tr><th>Rd</th>${state.players.map((p, i) =>
+        `<th style="color:${color(i)}">${esc(p)}</th>`).join("")}</tr>`;
+    const body = document.getElementById("hBody");
+    if (!state.rounds.length) {
+      body.innerHTML = `<tr class="empty-row"><td colspan="${n + 1}">No rounds yet</td></tr>`;
+    } else {
+      body.innerHTML = state.rounds.map((r, ri) =>
+        `<tr data-round="${ri}"><td>${ri + 1}</td>${state.players.map((_, p) => {
+          const v = r[p];
+          const shown = v === "" || v == null ? "–" : v;
+          return `<td class="${Number(v) < 0 ? "neg" : ""}">${shown}</td>`;
+        }).join("")}</tr>`).join("");
+    }
+    document.getElementById("hFoot").innerHTML =
+      n ? `<tr><td>Total</td>${t.map(v => `<td>${v}</td>`).join("")}</tr>` : "";
+  }
+
+  // ---------- dialogs ----------
+  const overlay = document.getElementById("overlay");
+  const dialog = document.getElementById("dialog");
+  function closeDialog() { overlay.classList.remove("open"); dialog.innerHTML = ""; }
+  overlay.addEventListener("click", e => { if (e.target === overlay) closeDialog(); });
+
+  function choose(title, text, buttons) {
+    dialog.innerHTML = `<h2>${esc(title)}</h2>${text ? `<p>${esc(text)}</p>` : ""}<div class="stack"></div>`;
+    const stack = dialog.querySelector(".stack");
+    buttons.forEach(b => {
+      const el = document.createElement("button");
+      el.className = "btn " + (b.cls || "");
+      el.textContent = b.label;
+      el.onclick = () => { closeDialog(); b.action && b.action(); };
+      stack.appendChild(el);
+    });
+    overlay.classList.add("open");
+  }
+
+  function askName(title, initialValue, onSave, extraButtons = []) {
+    dialog.innerHTML = `<h2>${esc(title)}</h2>
+      <input class="text-input" id="nameField" maxlength="14" placeholder="Name" value="${esc(initialValue)}">
+      <div class="stack"></div>`;
+    const field = dialog.querySelector("#nameField");
+    const stack = dialog.querySelector(".stack");
+    const saveBtn = document.createElement("button");
+    saveBtn.className = "btn primary"; saveBtn.textContent = "Save";
+    const doSave = () => {
+      const v = field.value.trim();
+      if (!v) { field.focus(); return; }
+      closeDialog(); onSave(v);
+    };
+    saveBtn.onclick = doSave;
+    field.addEventListener("keydown", e => { if (e.key === "Enter") doSave(); });
+    stack.appendChild(saveBtn);
+    [...extraButtons, { label: "Cancel" }].forEach(b => {
+      const el = document.createElement("button");
+      el.className = "btn " + (b.cls || "");
+      el.textContent = b.label;
+      el.onclick = () => { closeDialog(); b.action && b.action(); };
+      stack.appendChild(el);
+    });
+    overlay.classList.add("open");
+    setTimeout(() => { field.focus(); field.select(); }, 50);
+  }
+
+  // Round entry / edit. ri = null for a new round.
+  function roundDialog(ri) {
+    const isNew = ri == null;
+    const existing = isNew ? state.players.map(() => "") : state.rounds[ri];
+    dialog.innerHTML = `<h2>${isNew ? `Round ${state.rounds.length + 1}` : `Edit round ${ri + 1}`}</h2>
+      <p>Tap ± for minus points</p>
+      <div class="body">${state.players.map((name, p) => {
+        const v = existing[p];
+        const neg = Number(v) < 0;
+        const abs = v === "" || v == null ? "" : Math.abs(Number(v));
+        return `<div class="row">
+          <span class="dot" style="background:${color(p)}"></span>
+          <span class="label">${esc(name)}</span>
+          <button class="sign ${neg ? "on" : ""}" data-p="${p}" aria-label="Toggle negative">±</button>
+          <input type="text" inputmode="numeric" pattern="[0-9]*" data-p="${p}" value="${abs}" placeholder="0">
+        </div>`;
+      }).join("")}</div>
+      <div class="stack"></div>`;
+
+    dialog.querySelectorAll(".sign").forEach(b =>
+      b.addEventListener("click", () => b.classList.toggle("on")));
+    dialog.querySelectorAll(".row input").forEach(inp =>
+      inp.addEventListener("input", () => { inp.value = inp.value.replace(/[^0-9]/g, ""); }));
+
+    const stack = dialog.querySelector(".stack");
+    const add = (label, cls, fn) => {
+      const el = document.createElement("button");
+      el.className = "btn " + cls; el.textContent = label; el.onclick = fn;
+      stack.appendChild(el);
+    };
+    add(isNew ? "Save round" : "Save changes", "primary", () => {
+      const vals = state.players.map((_, p) => {
+        const raw = dialog.querySelector(`.row input[data-p="${p}"]`).value;
+        if (raw === "") return "";
+        const neg = dialog.querySelector(`.sign[data-p="${p}"]`).classList.contains("on");
+        return neg ? -Number(raw) : Number(raw);
+      });
+      if (isNew) state.rounds.push(vals); else state.rounds[ri] = vals;
+      closeDialog(); save(); render();
+    });
+    if (!isNew) add("Delete round", "danger", () => {
+      choose(`Delete round ${ri + 1}?`, "Its scores will be removed from the totals.", [
+        { label: "Delete round", cls: "danger", action: () => { state.rounds.splice(ri, 1); save(); render(); } },
+        { label: "Cancel" }
+      ]);
+    });
+    add("Cancel", "", closeDialog);
+
+    overlay.classList.add("open");
+    if (isNew) setTimeout(() => dialog.querySelector(".row input")?.focus(), 50);
+  }
+
+  // ---------- events ----------
+  arena.addEventListener("click", e => {
+    const seat = e.target.closest(".seat");
+    if (!seat) return;
+    if (seat.dataset.add) {
+      askName("Add player", `Player ${state.players.length + 1}`, name => {
+        state.players.push(name);
+        state.rounds.forEach(r => r.push(""));
+        save(); render();
+      });
+      return;
+    }
+    const p = +seat.dataset.player;
+    askName("Edit player", state.players[p], name => {
+      state.players[p] = name; save(); render();
+    }, [{
+      label: "Remove player", cls: "danger", action: () =>
+        choose(`Remove ${state.players[p]}?`, "Their scores will be deleted too.", [
+          { label: "Remove player", cls: "danger", action: () => {
+              state.players.splice(p, 1);
+              state.rounds.forEach(r => r.splice(p, 1));
+              save(); render(); } },
+          { label: "Cancel" }
+        ])
+    }]);
+  });
+
+  document.getElementById("addRoundBtn").addEventListener("click", () => roundDialog(null));
+
+  document.getElementById("hBody").addEventListener("click", e => {
+    const tr = e.target.closest("tr[data-round]");
+    if (tr) roundDialog(+tr.dataset.round);
+  });
+
+  document.getElementById("resetBtn").addEventListener("click", () => {
+    choose("Reset game?", "Choose what to clear.", [
+      { label: "Clear scores, keep players", cls: "primary", action: () => { state.rounds = []; save(); render(); } },
+      { label: "Start completely over", cls: "danger", action: () => { state = freshState(); save(); render(); } },
+      { label: "Cancel" }
+    ]);
+  });
+
+  document.getElementById("lowWins").addEventListener("change", e => {
+    state.lowWins = e.target.checked; save(); render();
+  });
+
+  render();
+</script>
+</body>
+</html>
